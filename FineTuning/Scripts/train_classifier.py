@@ -46,11 +46,21 @@ def main():
     ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--out", default="../Outputs/roberta-cls-skills")
+    ap.add_argument("--oversample-drop", type=int, default=1,
+                    help="剔除类过采样倍数，默认1=不采样；设2表示剔除样本复制一份（缓解类别失衡）")
     args = ap.parse_args()
 
     train_rows, test_rows = load_jsonl(Path(args.train)), load_jsonl(Path(args.test))
     print(f"训练 {len(train_rows)} / 测试 {len(test_rows)}")
     random.Random(SEED).shuffle(train_rows)
+    # 剔除类只有约 1400 条（占 1/5），是 macro-F1 短板；按需复制该类样本平衡类别，
+    # 测试集绝不参与采样，保证评估口径不变。
+    if args.oversample_drop > 1:
+        drop_rows = [r for r in train_rows if r[1] == 2]   # 2 = 剔除
+        extra = drop_rows * (args.oversample_drop - 1)
+        train_rows += extra
+        random.Random(SEED).shuffle(train_rows)
+        print(f"剔除类过采样 ×{args.oversample_drop}：新增 {len(extra)} 条，训练集共 {len(train_rows)} 条")
 
     import torch
     from torch.utils.data import Dataset
