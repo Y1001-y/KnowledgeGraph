@@ -4,7 +4,7 @@
 # 基于编辑器的 HTTP 客户端请求
 /httpRequests/
 
-===== Python =====
+# ===== Python =====
 pycache/
 *.py[cod]
 *$py.class
@@ -16,14 +16,14 @@ dist/
 .eggs/
 pip-wheel-metadata/
 
-虚拟环境
+# 虚拟环境
 .venv/
 venv/
 env/
 ENV/
 .python-version
 
-测试与缓存
+# 测试与缓存
 .pytest_cache/
 .coverage
 .coverage.*
@@ -32,10 +32,10 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
-Jupyter
+# Jupyter
 .ipynb_checkpoints/
 
-===== 环境变量 / 密钥 =====
+# ===== 环境变量 / 密钥 =====
 .env
 .env.*
 !.env.example
@@ -72,13 +72,16 @@ Excel 临时锁文件
 ~$*
 *.tmp
 
-===== 日志 =====
+# ===== 日志 =====
 *.log
 logs/
 
 # 忽略原始数据大文件
 Origin data/
 *.csv
+
+# 本地大压缩包（test 目录的备份）
+test.zip
 
 
 # === FineTuning 微调模块 ===

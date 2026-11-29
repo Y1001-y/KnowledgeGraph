@@ -3,13 +3,17 @@
 
 provider: siliconflow          # siliconflow（免费）| dashscope（按量计费）
 
+# 变更说明（2026-11-09）：抽取模型由 Qwen3-8B 更换为 Qwen3-14B，单次抽取条数由 30 改为 50。
+# 文件名中的模型名与条数由 run_extract.py 自动从 MODEL / 实际条数推导，无需在此重复配置；
+# 本文件的 model 字段仅作文档记录，脚本运行时以 scripts/run_extract.py 顶部 MODEL 为准。
+
 endpoints:
   siliconflow:
     base_url: https://api.siliconflow.cn/v1
-    model: Qwen/Qwen3-8B       # 注意不能写 Qwen3-8B，会 404
+    model: Qwen/Qwen3-14B      # 注意不能写 Qwen3-14B，会 404
   dashscope:
     base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    model: qwen3-8b            # 注意不能写 Qwen3-8B
+    model: qwen3-14b           # 注意不能写 Qwen3-14B
 
 generation:
   temperature: 0.0             # 抽取任务必须锁 0，否则每轮结果不可比

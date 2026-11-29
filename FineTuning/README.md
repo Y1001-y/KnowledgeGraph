@@ -1,12 +1,12 @@
 # FineTuning
 
-> **当前状态：微调路线已搁置（2026-11-02）。**  
-> 本目录不再包含模型权重、训练脚本和评估产物。现在它承担两个职责：  
-> ① 保存已产出的训练集 / 测试集 / 技能统计；② 保存数据准备与数据体检脚本，  
-> 供当前「云端抽取 → 本地归一化 → 本地分类 → 统计」链路复用。
->
-> 历史方案（Unsloth + QLoRA 微调 Qwen3-8B）停止的技术原因见  
-> [`归档/ModelFineTuning/`](../归档/ModelFineTuning/README.md) 第二节；
+> **2026-11-17 微调路线重启（蒸馏数据 v3）。**  
+> 监督信号从「本地词典抽取」换成「云端 Qwen3-14B 抽取 + 当前规则后处理」的蒸馏结果，  
+> 解决旧路线「监督信号与任务同源 → 输出上界锁死」的根因。数据与训练脚本：  
+> `Datasets/Processed/{训练集,测试集}/*_蒸馏14B.jsonl`（各 1000 条，Alpaca 格式）、  
+> `Scripts/build_sft_distill.py`（清洗结果 → SFT 数据）、`Scripts/train_sft.py`（QLoRA 训练）。  
+> 旧路线（词典监督，2026-11-02 停止）的结论见  
+> [`归档/ModelFineTuning/`](../归档/ModelFineTuning/README.md) 第二节；  
 > 三条路线的横向对比与最终选型依据见 [`归档/README.md`](../归档/README.md) 第一、二节。
 
 ## 一、当前数据链路
@@ -34,9 +34,9 @@ Origin data/*.csv（BOSS 直聘导出）
 | 目录                                 | 当前内容                                                | 说明                                    |
 | ---------------------------------- | --------------------------------------------------- | ------------------------------------- |
 | `Datasets/Raw/`                    | 空（`.gitkeep`）                                       | 原始数据放 `../../Origin data/`，这里不入库      |
-| `Datasets/Processed/`              | 训练集 66M + 14M jsonl、测试集 3.7M、`技能统计.xlsx/csv`        | **保留**。数据本身与模型无关，后续归一化、分类训练、统计都要用     |
+| `Datasets/Processed/`              | 旧词典口径：训练 8982 + 测试 498 + 技能统计；**v3 蒸馏口径（2026-11-17）：训练 1000 + 测试 1000（`*_蒸馏14B.jsonl` + `*_蒸馏14B.csv`）** | **保留**。数据本身与模型无关，后续归一化、分类训练、统计都要用     |
 | `Datasets/Samples/`                | 空（`.gitkeep`）                                       | 10 条样本已迁至 [`../Cleaning/eval/jd-sample-10.txt`](../Cleaning/eval/jd-sample-10.txt)（评估资产归清洗管线） |
-| `Scripts/`                         | `prepare_dataset.py`、`audit_data.py`、`infer_csv.py` | **保留**，见下节用途                          |
+| `Scripts/`                         | `prepare_dataset.py`、`audit_data.py`、`infer_csv.py`、`build_sft_distill.py`、`train_sft.py` | **保留**，见下节用途                          |
 | `Outputs/eval/`、`Outputs/predict/` | 空（`.gitkeep`）                                       | 原是微调模型的评估与预测产物，模型废弃后一并清空              |
 | `Docs/`                            | `训练记录.md`                                           | 历史踩坑笔记，其中 Qwen3 思考模式等条目对云端调用仍然适用      |
 | `Notebooks/`                       | 空（`.gitkeep`）                                       | —                                     |

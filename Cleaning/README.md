@@ -91,11 +91,12 @@ cd Cleaning
 python scripts/run_extract.py                      # 全流程，默认 30 条
 python scripts/run_extract.py --n 50 --txt-only    # 仅导出样本 txt，不调用 API
 python scripts/run_extract.py --input "D:\\...csv" --n 100   # 临时指定输入文件与条数
+python scripts/run_extract.py --offset 1000 --n 1000         # 分段抽取：取第 1001~2000 条（job_id 延续全局编号，与前段不重叠）
 ```
 
 - 条数与输入文件可经命令行参数覆盖，默认值定义于脚本顶部配置区（`N = 30`）
-- 产物统一输出至 `out/`，文件名携带时间戳，多次运行互不覆盖
-- API 逐条独立请求（串行），结果逐条追加写入 `out/skills_<时间戳>.jsonl`，中断不丢失已完成部分
+- 产物统一输出至 `out/`，文件名为 `编号-模型名-条数-用途`（命名规则详见文末「变更记录 2026-11-09」）
+- API 逐条独立请求（串行），结果逐条追加写入 `<编号>-<模型名>-<条数>-result.jsonl`，中断不丢失已完成部分
 - **后处理过滤已集成**：每次运行自动加载 `rules/blocklist.yaml`，命中 `drop` 类的词条从结果剔除（记录于「被过滤项」列），命中 `flag` 类的保留并标记于「待人工复核」列。发现新的误抽词 → 追加至词表 → 重新运行，**无需修订提示词**
 - **别名归一化已集成**：每次运行自动加载 `rules/alias_map.yaml`（约 110 种写法），`Mysql → MySQL`、`java → Java`、`VUE → Vue`、`k8s → Kubernetes` 等大小写与写法变体自动归并，无需人工复核；归一化后自动去重
 - Excel 包含两个工作表：岗位明细（job_id / 技能 / 状态）与技能频次；未安装 openpyxl 时自动降级输出 CSV
@@ -110,3 +111,37 @@ python scripts/run_extract.py --input "D:\\...csv" --n 100   # 临时指定输�
 | 原始 CSV | `../Origin data/` | 本目录（只读引用，不复制） |
 | 训练集 / 测试集 / 历史技能统计 | `../FineTuning/Datasets/` | 本目录（历史路线产物，保留归档） |
 | 分类器代码与模型权重 | 待定（预计 `classifier/`） | 本目录（本目录仅负责清洗与统计） |
+
+## 变更记录
+
+### 2026-11-09 产物命名规则与抽取参数调整
+
+**抽取参数**
+
+| 项 | 原值 | 现值 | 修改位置 |
+|---|---|---|---|
+| 模型 | `Qwen/Qwen3-8B` | `Qwen/Qwen3-14B` | `scripts/run_extract.py` 顶部 `MODEL`；`config.yaml` 的 `endpoints.*.model` 同步记录 |
+| 默认条数 | 30 | 50 | `scripts/run_extract.py` 顶部 `N` |
+
+**产物命名**
+
+原命名依赖时间戳（`jd_sample_<N>_<时间戳>.txt`、`skills_<时间戳>.jsonl`、`extract_result_<时间戳>.xlsx`），
+现统一为 `编号-模型名-条数-用途`，不含中文：
+
+| 用途 | 新文件名 | 示例 |
+|---|---|---|
+| 样本（供人工核对 / Playground 粘贴） | `<编号>-<模型名>-<条数>-sample.txt` | `001-Qwen3-14B-50-sample.txt` |
+| 逐条原始返回 | `<编号>-<模型名>-<条数>-result.jsonl` | `001-Qwen3-14B-50-result.jsonl` |
+| 汇总（明细 + 技能频次） | `<编号>-<模型名>-<条数>-result.xlsx` | `001-Qwen3-14B-50-result.xlsx` |
+| 未装 openpyxl 的降级输出 | `<编号>-<模型名>-<条数>-result.csv` | `001-Qwen3-14B-50-result.csv` |
+
+**模型名自动同步**：文件名中的模型名由 `MODEL` 实时推导（`model_tag()`，去除供应商前缀与
+文件系统非法字符，`Qwen/Qwen3-14B` → `Qwen3-14B`）。日常换模型只需修改 `MODEL` 一行，
+文件名随之变化，无需再维护单独的模型名常量。
+
+**编号全局递增**：运行编号由 `next_run_no()` 扫描 `out/` 中已有的「三位编号-」开头文件，
+取最大值 +1 后补零（`001`、`002`…）。该规则**不区分模型**，换模型不重置编号，
+因此跨模型、跨批次的结果可直接按文件名排序对比。删除产物后编号可能被复用，属预期行为。
+
+**历史命名说明**：本文档前文中出现的 `YYYYMMDD-runN.jsonl` 为 `eval/results/` 归档快照的旧命名，
+`eval/results/` 下已存在的四份文件保持原名不改；新产生的 `out/` 产物按上述新规则命名。

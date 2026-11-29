@@ -47,21 +47,21 @@ python build_graph.py
 
 ## 文件一览
 
-| 文件/目录 | 作用 |
-|---|---|
-| `export_pcscp.py` | 一次性导出 pcscp 库 → `data/pcscp_snapshot.json` 快照（数据变更时才重跑） |
-| `data/pcscp_snapshot.json` | **业务数据快照**（随仓库提交，运行期不依赖 MySQL） |
-| `seed_data.py` | 快照 → 本地 SQLite（可重复执行，全量重建） |
-| `ingest.py` | 两步摄取：LLM 分析 + 生成带双链的 Wiki 页面（含同名消歧、陈旧页清理） |
-| `build_graph.py` | 拉取全站页面链接，生成图谱数据并自动部署前端 |
-| `mw_client.py` | MediaWiki API 客户端（登录/建页/查询，纯 Python 标准库） |
-| `config.py` | 站点地址、账号、LLM 配置、目录约定 |
-| `web/graph.html` | **图谱前端源码**（唯一需要改的页面文件） |
-| `web/vendor/` | Vue3 / Element Plus / ECharts 本地静态库（离线可用） |
-| `deploy_static.py` | 把 `web/` 部署到 MediaWiki 站点根目录（启动/构图时自动调用） |
-| `start_wiki.bat` | 一键启动（先部署前端再起站点） |
-| `Wiki使用机制.md` | **MediaWiki API 使用详解**：怎么把数据写成页面、怎么把页面读成图谱 |
-| `说明文档.md` | 完整说明：技术选型、实现逻辑、上线衔接方案 |
+| 文件/目录                      | 作用                                                      |
+| -------------------------- | ------------------------------------------------------- |
+| `export_pcscp.py`          | 一次性导出 pcscp 库 → `data/pcscp_snapshot.json` 快照（数据变更时才重跑） |
+| `data/pcscp_snapshot.json` | **业务数据快照**（随仓库提交，运行期不依赖 MySQL）                          |
+| `seed_data.py`             | 快照 → 本地 SQLite（可重复执行，全量重建）                              |
+| `ingest.py`                | 两步摄取：LLM 分析 + 生成带双链的 Wiki 页面（含同名消歧、陈旧页清理）               |
+| `build_graph.py`           | 拉取全站页面链接，生成图谱数据并自动部署前端                                  |
+| `mw_client.py`             | MediaWiki API 客户端（登录/建页/查询，纯 Python 标准库）                |
+| `config.py`                | 站点地址、账号、LLM 配置、目录约定                                     |
+| `web/graph.html`           | **图谱前端源码**（唯一需要改的页面文件）                                  |
+| `web/vendor/`              | Vue3 / Element Plus / ECharts 本地静态库（离线可用）               |
+| `deploy_static.py`         | 把 `web/` 部署到 MediaWiki 站点根目录（启动/构图时自动调用）                |
+| `start_wiki.bat`           | 一键启动（先部署前端再起站点）                                         |
+| `Wiki使用机制.md`              | **MediaWiki API 使用详解**：怎么把数据写成页面、怎么把页面读成图谱              |
+| `说明文档.md`                  | 完整说明：技术选型、实现逻辑、上线衔接方案                                   |
 
 > 运行时目录 `php/`、`mediawiki-1.43.1/`、`mw-data/`、`data/` 已写入 `.gitignore`，
 > 它们可以由脚本重新装出来，不入库——仓库只保留约 3MB 源码。

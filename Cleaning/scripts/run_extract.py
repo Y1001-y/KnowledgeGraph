@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-run_extract.py — 抽取样本 → 云端 Qwen3-8B 清洗 → Excel 汇总
+run_extract.py — 抽取样本 → 云端模型清洗 → Excel 汇总
 
 用法（在 Cleaning/ 目录下运行）:
   python scripts/run_extract.py                       全流程：txt → API → jsonl → Excel
@@ -13,10 +13,14 @@ run_extract.py — 抽取样本 → 云端 Qwen3-8B 清洗 → Excel 汇总
   pip install openpyxl -i https://mirrors.aliyun.com/pypi/simple/
   ※ 没装也能跑：Excel 环节自动降级为导出 CSV，其余功能不受影响
 
-输出（全部落在 Cleaning/out/，文件名带时间戳，重复运行不会互相覆盖）:
-  jd_sample_<N>_<时间戳>.txt        喂给模型的样本（人工核对用）
-  skills_<时间戳>.jsonl             API 原始返回（一行一条，断点可续）
-  extract_result_<时间戳>.xlsx      明细 + 技能频次两个 sheet
+输出（全部落在 Cleaning/out/，文件名格式：编号-模型名-条数-用途）:
+  <编号>-<模型名>-<条数>-sample.txt     喂给模型的样本（人工核对用）
+  <编号>-<模型名>-<条数>-result.jsonl   API 原始返回（一行一条，断点可续）
+  <编号>-<模型名>-<条数>-result.xlsx    明细 + 技能频次两个 sheet
+
+  · 模型名自动取自 MODEL（去掉供应商前缀与非法字符），改 MODEL 即同步改文件名
+  · 编号由 out/ 已有产物自动递增（001、002…），换模型不重置，保证全局唯一
+  · 示例：001-Qwen3-14B-50-sample.txt / 002-Qwen3-14B-50-result.xlsx
 """
 
 import argparse
@@ -26,6 +30,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -36,17 +41,18 @@ csv.field_size_limit(10 ** 7)
 BASE_DIR = Path(__file__).resolve().parent.parent      # Cleaning/
 
 # ════════════════════════════════════════════════════════════════
-# 1. 需要你自己填写的配置（↓↓↓ 这五项 ↓↓↓）
+# 1. 配置
 # ════════════════════════════════════════════════════════════════
 
 API_KEY = "sk-pduypieszmgdarbdoccgbzhffdwswuwwidwaaqbdtcsssaao"        # ← 填 sk- 开头的密钥。留空则依次尝试环境变量 LLM_API_KEY、同目录 .env 文件
 BASE_URL = "https://api.siliconflow.cn/v1"        # 硅基流动（Qwen3-8B 免费）
                     # 阿里云百炼改成: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-MODEL    = "Qwen/Qwen3-8B"                        # 百炼要改成: "qwen3-8b"
-                    # ※ 两个平台都不能直接写 "Qwen3-8B"，会 404
+MODEL    = "Qwen/Qwen3-14B"                       # 百炼要改成: "qwen3-14b"
+                    # ※ 两个平台都不能直接写 "Qwen3-14B"，会 404
+                    # ※ 只改这一行即可：文件名中的模型名会自动同步为 Qwen3-14B
 INPUT_CSV = r"D:\study\KnowledgeGraph\Origin data\3月新增-江苏-互联网AI.csv"     # ← 填原始数据路径，例:
                     #    r"D:\study\KnowledgeGraph\Origin data\3月新增-江苏-互联网AI.csv"
-N         = 30      # 默认抽取条数（命令行 --n 可临时覆盖）
+N         = 1000    # 默认抽取条数（命令行 --n 可临时覆盖）
 ID_PREFIX = "3yxz"  # job_id 前缀，与 eval/jd-sample-10.txt 保持同一套编号
 
 # ---- 以下参数一般不用动（与 config.yaml 保持一致）----
@@ -64,6 +70,43 @@ BLOCKLIST_FILE = BASE_DIR / "rules" / "blocklist.yaml"
 ALIAS_FILE = BASE_DIR / "rules" / "alias_map.yaml"
 OUT_DIR     = BASE_DIR / "out"
 # ════════════════════════════════════════════════════════════════
+
+
+# ----------------------------------------------------------------
+# 产物命名：编号-模型名-条数-用途
+# ----------------------------------------------------------------
+
+def model_tag(model: str = None) -> str:
+    """由 MODEL 生成文件名用的模型名：Qwen/Qwen3-14B → Qwen3-14B。
+
+    去掉供应商前缀（Qwen/、Pro/、deepseek-ai/ 等）与文件名非法字符（/ \\ : * ? " < > |）。
+    改 MODEL 后文件名自动同步，无需另设常量。
+    """
+    m = (model if model is not None else MODEL).strip()
+    m = m.split("/")[-1]                    # 去供应商前缀
+    m = re.sub(r'[\\/:*?"<>|]', "-", m)     # 替换非法字符
+    return m or "unknown"
+
+
+def next_run_no(out_dir: Path = None) -> str:
+    """扫描 out/ 中已有的「3 位编号-」开头产物，取最大编号 +1，返回 '001' 形式。
+
+    编号跨模型全局递增（换模型不重置），删除产物后编号可能被复用，属预期行为。
+    """
+    d = out_dir if out_dir is not None else OUT_DIR
+    pat = re.compile(r"^(\d{3})-")
+    mx = 0
+    if d.exists():
+        for p in d.iterdir():
+            hit = pat.match(p.name)
+            if hit:
+                mx = max(mx, int(hit.group(1)))
+    return f"{mx + 1:03d}"
+
+
+def out_stem(n: int, out_dir: Path = None) -> str:
+    """产物文件名主体：<编号>-<模型名>-<条数>，用途后缀由各写出函数追加。"""
+    return f"{next_run_no(out_dir)}-{model_tag()}-{n}"
 
 
 # ----------------------------------------------------------------
@@ -104,8 +147,12 @@ def detect_fields(sample_row: dict) -> dict:
     raise SystemExit(f"无法识别 CSV 字段。表头里有这些列：{list(sample_row)[:10]} ...")
 
 
-def load_rows(path: str, n: int) -> list:
-    """读前 n 条「岗位描述非空」的记录，按原始顺序。"""
+def load_rows(path: str, n: int, offset: int = 1000) -> list:
+    """读「岗位描述非空」的记录：跳过前 offset 条，取接下来的 n 条，按原始顺序。
+
+    offset 用于分段抽取（如 --offset 1000 --n 1000 取第 1001~2000 条），
+    job_id 由调用方用绝对序号（offset + i）编号，保证跨批次不重叠。
+    """
     p = Path(path)
     if not p.exists():
         raise SystemExit(f"输入文件不存在：{p}")
@@ -117,6 +164,9 @@ def load_rows(path: str, n: int) -> list:
             jd = (row.get(fields["jd"]) or "").strip()
             if not jd:
                 continue
+            if offset > 0:
+                offset -= 1
+                continue
             rows.append({
                 "name": (row.get(fields["name"]) or "").strip(),
                 "skills": (row.get(fields["skills"]) or "").strip(),
@@ -125,7 +175,7 @@ def load_rows(path: str, n: int) -> list:
             if len(rows) >= n:
                 break
     if not rows:
-        raise SystemExit("没有读到任何「岗位描述非空」的行，请检查输入文件。")
+        raise SystemExit("没有读到任何「岗位描述非空」的行（或 offset 已越过数据末尾），请检查参数。")
     return rows
 
 
@@ -145,11 +195,12 @@ def build_user_text(idx: int, row: dict) -> str:
 # 导出样本 txt（带时间戳，避免覆盖）
 # ----------------------------------------------------------------
 
-def write_txt(rows: list, texts: list, stamp: str) -> Path:
+def write_txt(rows: list, texts: list, stamp: str, stem: str, start_no: int = 0) -> Path:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / f"jd_sample_{len(rows)}_{stamp}.txt"
+    path = OUT_DIR / f"{stem}-sample.txt"
     with open(path, "w", encoding="utf-8-sig", newline="\n") as f:
-        f.write(f"样本 {len(rows)} 条（生成于 {stamp}，来源见 run 日志）\n")
+        rng = f"有效数据第 {start_no + 1}~{start_no + len(rows)} 条，" if start_no else ""
+        f.write(f"样本 {len(rows)} 条（{rng}生成于 {stamp}，来源见 run 日志）\n")
         f.write("用法：一次复制一条（从 job_id 行到末尾），粘进对话框。一次只喂一条。\n")
         f.write("=" * 60 + "\n")
         for i, t in enumerate(texts, 1):
@@ -221,9 +272,19 @@ def parse_reply(raw: str) -> list:
 # 只识别两类行：`action: drop|flag` 和列表项 `- 词`；遇到顶层键即离开当前类。
 # ----------------------------------------------------------------
 
+def _nfkc(t: str) -> str:
+    """部首字符/全角符号 → 标准写法（源数据错字：⼒→力、⼿→手、⼯→工；全角（）→()）。
+
+    Kangxi 部首区 (U+2F00–2FDF) 与 CJK 兼容字符经 NFKC 一键转标准汉字，
+    无需在 alias_map 里逐字追加。全角转半角与 alias_map 的
+    fullwidth_to_halfwidth 声明一致。
+    """
+    return unicodedata.normalize("NFKC", t)
+
+
 def _norm(t: str) -> str:
-    """匹配口径：去空白 + 忽略大小写（KPI/kpi 等价，汉字不受影响）。"""
-    return re.sub(r"\s+", "", t).casefold()
+    """匹配口径：部首/全角归一 + 去空白 + 忽略大小写（KPI/kpi 等价）。"""
+    return re.sub(r"\s+", "", _nfkc(t)).casefold()
 
 
 def load_blocklist(path: Path) -> tuple[set, set]:
@@ -231,7 +292,10 @@ def load_blocklist(path: Path) -> tuple[set, set]:
     if not path.exists():
         return drop, flag
     for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.split("#", 1)[0].rstrip()          # 去注释
+        if line.lstrip().startswith("#"):              # 整行注释
+            continue
+        # 行内注释：# 前必须有空白才切，避免误伤 "C#: [...]"、"c#开发经验" 这类写法
+        line = re.sub(r"\s+#.*$", "", line).rstrip()
         if not line.strip():
             continue
         if not line[:1].isspace():                     # 顶层键（mode:/categories:/review_log:）
@@ -267,7 +331,8 @@ def load_alias_map(path: Path) -> dict:
             continue
         if not in_aliases:
             continue
-        m = re.match(r"^\s*(.+?):\s*\[(.*)\]\s*$", line.split("#", 1)[0].rstrip())
+        # 行内注释：# 前必须有空白才切，避免误伤 "C#: [...]"、"c#开发经验" 这类写法
+        m = re.match(r"^\s*(.+?):\s*\[(.*)\]\s*$", re.sub(r"\s+#.*$", "", line).rstrip())
         if not m:
             continue
         canonical, variants = m.group(1).strip(), m.group(2)
@@ -283,12 +348,12 @@ def load_alias_map(path: Path) -> dict:
 # 导出 Excel（openpyxl 缺失时降级 CSV）
 # ----------------------------------------------------------------
 
-def write_excel(rows, results, stamp):
+def write_excel(rows, results, stamp, stem):
     try:
         from openpyxl import Workbook
         from openpyxl.utils import get_column_letter
     except ImportError:
-        return write_csv(rows, results, stamp)
+        return write_csv(rows, results, stamp, stem)
 
     wb = Workbook()
 
@@ -319,14 +384,14 @@ def write_excel(rows, results, stamp):
     for col, w in zip("ABC", (30, 12, 14)):
         ws2.column_dimensions[col].width = w
 
-    path = OUT_DIR / f"extract_result_{stamp}.xlsx"
+    path = OUT_DIR / f"{stem}-result.xlsx"
     wb.save(path)
     return path
 
 
-def write_csv(rows, results, stamp):
+def write_csv(rows, results, stamp, stem):
     """openpyxl 未安装时的降级输出（内容与 Excel 相同，两个文件）。"""
-    p1 = OUT_DIR / f"extract_result_{stamp}_明细.csv"
+    p1 = OUT_DIR / f"{stem}-result.csv"
     with open(p1, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["job_id", "岗位名称", "模型抽取技能", "技能数", "被黑名单过滤", "待人工复核(flag)", "候选技能", "状态"])
@@ -347,6 +412,8 @@ def main():
     ap = argparse.ArgumentParser(description="JD 技能抽取：txt 样本 → 云端清洗 → Excel")
     ap.add_argument("--input", default=INPUT_CSV, help="原始数据 csv 路径")
     ap.add_argument("--n", type=int, default=N, help="抽取条数（默认 30）")
+    ap.add_argument("--offset", type=int, default=0,
+                    help="跳过前 offset 条有效数据再抽取（如取第 1001~2000 条：--offset 1000 --n 1000）")
     ap.add_argument("--txt-only", action="store_true", help="只导出样本 txt，不调 API")
     args = ap.parse_args()
 
@@ -354,10 +421,12 @@ def main():
         raise SystemExit("未指定输入文件：请在脚本顶部 INPUT_CSV 填路径，或用 --input 传入")
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    rows = load_rows(args.input, args.n)
-    texts = [build_user_text(i, r) for i, r in enumerate(rows)]
+    rows = load_rows(args.input, args.n, args.offset)
+    # job_id 用绝对序号（跳过 offset 条后仍延续全局编号），跨批次不重叠
+    texts = [build_user_text(args.offset + i, r) for i, r in enumerate(rows)]
 
-    txt_path = write_txt(rows, texts, stamp)
+    stem = out_stem(len(rows))          # <编号>-<模型名>-<条数>，编号由 out/ 自动递增
+    txt_path = write_txt(rows, texts, stamp, stem, start_no=args.offset)
     print(f"[1/3] 样本已导出：{txt_path.name}（{len(rows)} 条）")
     if args.txt_only:
         print("已按 --txt-only 结束，未调用 API。")
@@ -385,16 +454,19 @@ def main():
         print(f"别名表已加载：{len(alias_index)} 个写法将自动归并（Mysql→MySQL、VUE→Vue …）")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    jsonl_path = OUT_DIR / f"skills_{stamp}.jsonl"
+    jsonl_path = OUT_DIR / f"{stem}-result.jsonl"
     results, ok, fail = [], 0, 0
     with open(jsonl_path, "w", encoding="utf-8", newline="\n") as jf:
         for i, (row, text) in enumerate(zip(rows, texts)):
-            job_id = f"{ID_PREFIX}-{i:03d}"
+            job_id = f"{ID_PREFIX}-{args.offset + i:03d}"
             print(f"[2/3] ({i + 1}/{len(rows)}) {job_id} {row['name'][:20]} ...", end=" ", flush=True)
             try:
                 raw = call_api(system_prompt, text)
-                # ① 别名归一（Mysql→MySQL），② 归一后去重，③ 黑名单过滤
-                skills = [alias_index.get(_norm(s), s) for s in parse_reply(raw)]
+                # ① 部首/全角归一（NFKC）+ 别名归一（Mysql→MySQL），② 归一后去重，③ 黑名单过滤
+                skills = []
+                for s in parse_reply(raw):
+                    s = _nfkc(s).strip()
+                    skills.append(alias_index.get(_norm(s), s))
                 seen = set()
                 deduped = []
                 for s in skills:
@@ -422,7 +494,7 @@ def main():
             jf.write(json.dumps(res, ensure_ascii=False) + "\n")
             jf.flush()   # 每条立即落盘，中断后已完成的不丢
 
-    xlsx_path = write_excel(rows, results, stamp)
+    xlsx_path = write_excel(rows, results, stamp, stem)
     total_dropped = sum(len(r.get("dropped", [])) for _, r in results)
     total_flagged = sum(len(r.get("flagged", [])) for _, r in results)
     print(f"[3/3] Excel 已输出：{xlsx_path}")
