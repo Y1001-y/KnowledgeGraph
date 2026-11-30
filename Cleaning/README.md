@@ -110,7 +110,7 @@ python scripts/run_extract.py --offset 1000 --n 1000         # 分段抽取：�
 | 提示词、评估集、归一规则、过滤词表、抽取产物 | 本目录 | `config/`（仅存放系统级配置）、`FineTuning/`（已归档路线） |
 | 原始 CSV | `../Origin data/` | 本目录（只读引用，不复制） |
 | 训练集 / 测试集 / 历史技能统计 | `../FineTuning/Datasets/` | 本目录（历史路线产物，保留归档） |
-| 分类器代码与模型权重 | 待定（预计 `classifier/`） | 本目录（本目录仅负责清洗与统计） |
+| 分类器代码与模型权重 | `../FineTuning/Scripts/`、`../FineTuning/Outputs/roberta-cls-skills/`（2026-11 已落地） | 本目录（本目录仅负责清洗） |
 
 ## 变更记录
 
