@@ -48,9 +48,10 @@ docker run --rm -v d:/study/KnowledgeGraph:/workspace kg-cls \
 - 容器内工作目录是 `/workspace`，路径一律相对它写，不要再用 `../Outputs` 这种 WSL 相对路径。
 - GPU 训练（可选）仍可在 WSL 里跑，容器默认 CPU 推理；两者不是互斥关系。
 
-一键入口：`python3 run_pipeline.py`（训练→错误分析→统计，脚本内置 WSL venv 自动切换，供训练场景使用）；  
-日常出报表（Docker）：上面的 `docker run` 命令（直接用已训模型，秒级）。  
-详见 [`docs/清洗管线-架构与实现.md`](../docs/清洗管线-架构与实现.md) §8。
+**启动入口统一见仓库根目录 [`启动说明.md`](../启动说明.md)**（Docker 口径，不再依赖 WSL）。  
+日常出报表：上面的 `docker run` 命令（直接用已训模型，约 30 秒）。  
+重训（可选，仅 WSL venv 有训练环境）：`python3 run_pipeline.py`（脚本内置 venv 自动切换，无需 source）。  
+架构细节见 [`docs/清洗管线-架构与实现.md`](../docs/清洗管线-架构与实现.md) §8。
 
 ## 二、目录说明
 
@@ -74,7 +75,7 @@ docker run --rm -v d:/study/KnowledgeGraph:/workspace kg-cls \
 
 | 脚本 | 用途 |
 | ---- | ---- |
-| `run_pipeline.py` | **一键入口**：训练→错误分析→统计；自动切 WSL venv（训练场景）；`--skip-train` 只出统计 |
+| `run_pipeline.py` | 训练入口（可选，仅 WSL venv 有训练依赖）：训练→错误分析→统计；自动切 venv；日常分类统计走 Docker，见 `启动说明.md` |
 | `build_terms.py` | 清洗结果 → 去重词表（7639 词 + 出现岗位数） |
 | `label_terms.py` | 云端 Qwen3-14B 一次性打标（带断点续跑、连接重置重试） |
 | `build_cls_dataset.py` | 标注结果 + 修正 → 分层 90/10 切分 train/test_cls.jsonl |

@@ -359,7 +359,7 @@ status: <当前状态>
 
 > 本节记录截至 2026-12-01 的口径现状。改动任何一项都须走对应域的流程并同步留痕。
 
-- **管线**：云端 Qwen3-14B 清洗 → 本地归一/过滤 → **本地 roberta 三分类（已实现）** → 频次统计（已实现）。分类/统计入口 `FineTuning/Scripts/classify_and_stats.py`（日常 Docker 跑，根目录 `Dockerfile` / 镜像 `kg-cls`）；训练入口 `run_pipeline.py`（WSL venv，可选）。架构见 `docs/清洗管线-架构与实现.md` §8。32B 与 V3.2 的对比结论见 CHANGELOG 与归档文档。
+- **管线**：云端 Qwen3-14B 清洗 → 本地归一/过滤 → **本地 roberta 三分类（已实现）** → 频次统计（已实现）。分类/统计入口 `FineTuning/Scripts/classify_and_stats.py`（日常 Docker 跑，根目录 `Dockerfile` / 镜像 `kg-cls`）；训练入口 `run_pipeline.py`（仅 WSL venv 有训练依赖，可选）。**启动方式统一见根目录 `启动说明.md`（Docker 口径，不再依赖 WSL）**。架构见 `docs/清洗管线-架构与实现.md` §8。32B 与 V3.2 的对比结论见 CHANGELOG 与归档文档。
 - **批次机制**：`out/` 产物 `编号-模型名-条数-用途`，编号全局递增不复用；训练集 `014`（前 1000 条），测试集当前 `017`（v9 prompt 重跑的后 1000 条，替代旧 `016`）。支持 `--offset` 分段（job_id 用绝对序号）；`jsonl` 仍是覆盖写、无断点续跑——全量前必须补。
 - **基线**：14B 在 gold-30（264 项、放宽口径）上 P≈80% / R≈66%（多批平均，单批有 ±3~5 点抖动，不得以单批下结论）。
 - **gold-30**：只追加不改写；修订在 note 追加【修订 YYYY-MM-DD】；软技能一律保留是既定口径。
