@@ -7,11 +7,13 @@
 ```
 Origin data/*.csv
    │
-   ├─ ① 抽取   云端 Qwen3-8B + prompts/extract_skills.md      → out/skills.jsonl
-   ├─ ② 归一   rules/alias_map.yaml（确定性映射，结果可审计）
-   ├─ ③ 分类   rules 命中即定类；长尾样本交 chinese-roberta（待训练）
-   └─ ④ 统计   频次 / 两类占比 / 按岗位·学历·经验交叉分析
+   ├─ ① 抽取   云端 Qwen3-14B + prompts/extract_skills.md（v9）→ out/NNN-*-result.jsonl
+   ├─ ② 归一   rules/alias_map.yaml（确定性映射）+ blocklist.yaml（过滤）
+   ├─ ③ 分类   FineTuning/ 的本地 roberta 三分类（硬技能/软技能/剔除，已落地）
+   └─ ④ 统计   FineTuning/Scripts/classify_and_stats.py → 硬/软频次各前 50%
 ```
+
+> 当前口径：本目录只做清洗（① ②）；分类与统计（③ ④）在 `../FineTuning/`，本地 Docker 环境跑，零 API 费用。
 
 分工原则：**语义理解交由生成式模型，口径一致性交由确定性代码。**
 抽取阶段允许存在噪声（由后处理过滤），归一化与分类阶段不允许引入随机性
@@ -34,7 +36,7 @@ Origin data/*.csv
 
 ## 提示词当前覆盖范围
 
-- 结构：禁止条款 10 条 + 抽取规则 9 条 + 示例 5 组 + 输出格式约定
+- 结构：禁止条款 11 条 + 抽取规则 9 条 + 示例 5 组 + 输出格式约定（当前 v9）
 - 已覆盖的误抽类型（提示词禁令与过滤词表双重约束）：
   操作对象词（车辆、行人、道路等被处理目标）、领域名称（自动驾驶、机器人导航等）、
   考核指标（标注准确率、转化率、DAU 等）、福利与实物（节日福利、冰箱等）、

@@ -2,7 +2,7 @@
 
 | 脚本 | 说明 |
 |---|---|
-| `run_extract.py` | 主脚本：CSV → 样本 txt → 云端 Qwen3-8B 逐条抽取 → 别名归一 → 黑名单过滤 → Excel/CSV |
+| `run_extract.py` | 主脚本：CSV → 样本 txt → 云端 Qwen3-14B 逐条抽取（prompt v9）→ 别名归一 → 黑名单过滤 → Excel/CSV |
 
 ## run_extract.py 速查
 
@@ -18,7 +18,7 @@ python scripts/run_extract.py --offset 1000 --n 1000  # 分段抽取：取第 10
   改这三个文件后重跑即生效，无需改代码
 - 一次一条请求、串行、失败指数退避（2s→32s 共 5 次）；结果逐条落盘，中断不丢
 - 唯一第三方依赖 `openpyxl`（写 Excel），未装自动降级 CSV
-- 产物在 `../out/`，文件名带时间戳，重复运行不覆盖
+- 产物在 `../out/`，文件名按 `编号-模型名-条数-用途` 命名（编号全局递增不复用）；`jsonl` 覆盖写，无断点续跑
 
 ## 待补脚本（按链路顺序）
 

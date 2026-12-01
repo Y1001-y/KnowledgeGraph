@@ -19,6 +19,7 @@
 - 云端清洗已完成 2000 条（014 训练集 + 016 测试集），支持 `--offset` 分段
 - 本地三分类已训练（硬技能/软技能/剔除，macro-F1 0.7732），剔除类是短板
 - 统计入口：`FineTuning/Scripts/run_pipeline.py --skip-train`（吃清洗 JSON，出 Excel）
+- **本地运行环境已改为 Docker**（根目录 `Dockerfile`，镜像 `kg-cls`），不再依赖 WSL；日常分类/统计一条 `docker run` 命令即可，详见 `FineTuning/README.md`
 - 已知问题与口径备忘见 `AGENTS.md` §15；架构细节见 `docs/清洗管线-架构与实现.md`
 
 > ⚠️ `Cleaning/scripts/run_extract.py` 内有明文 API Key 且已推 GitHub，须尽快改环境变量并轮换密钥。

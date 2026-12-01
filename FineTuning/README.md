@@ -28,8 +28,28 @@ Origin data/*.csv（BOSS 直聘导出）
                      硬/软频次各取前 50% → 技能分类统计.xlsx（3 sheet）
 ```
 
-一键入口：`python3 run_pipeline.py`（训练→错误分析→统计，自动切 WSL venv）；  
-日常出报表：`python3 run_pipeline.py --skip-train`（直接用已训模型，秒级）。  
+### 运行环境：Docker（当前口径）
+
+本地分类与统计跑在 Docker 容器里（根目录 `Dockerfile`，镜像 `kg-cls`），**不再依赖 WSL / venv**。
+
+```bash
+# 首次构建镜像（一次即可）
+docker build -t kg-cls .
+
+# 日常对某批清洗结果分类统计（挂载项目目录，输出到宿主机）
+docker run --rm -v d:/study/KnowledgeGraph:/workspace kg-cls \
+  python3 FineTuning/Scripts/classify_and_stats.py \
+  --results Cleaning/out/017-Qwen3-14B-1000-result.jsonl \
+  --model   FineTuning/Outputs/roberta-cls-skills \
+  --out     FineTuning/Outputs/技能分类统计_017.xlsx
+```
+
+- 挂载路径用 Windows 盘符格式 `d:/study/KnowledgeGraph`（`/d/`、`/mnt/d/` 均无效，已实测）。
+- 容器内工作目录是 `/workspace`，路径一律相对它写，不要再用 `../Outputs` 这种 WSL 相对路径。
+- GPU 训练（可选）仍可在 WSL 里跑，容器默认 CPU 推理；两者不是互斥关系。
+
+一键入口：`python3 run_pipeline.py`（训练→错误分析→统计，脚本内置 WSL venv 自动切换，供训练场景使用）；  
+日常出报表（Docker）：上面的 `docker run` 命令（直接用已训模型，秒级）。  
 详见 [`docs/清洗管线-架构与实现.md`](../docs/清洗管线-架构与实现.md) §8。
 
 ## 二、目录说明
@@ -54,7 +74,7 @@ Origin data/*.csv（BOSS 直聘导出）
 
 | 脚本 | 用途 |
 | ---- | ---- |
-| `run_pipeline.py` | **一键入口**：训练→错误分析→统计；自动切 WSL venv；`--skip-train` 只出统计 |
+| `run_pipeline.py` | **一键入口**：训练→错误分析→统计；自动切 WSL venv（训练场景）；`--skip-train` 只出统计 |
 | `build_terms.py` | 清洗结果 → 去重词表（7639 词 + 出现岗位数） |
 | `label_terms.py` | 云端 Qwen3-14B 一次性打标（带断点续跑、连接重置重试） |
 | `build_cls_dataset.py` | 标注结果 + 修正 → 分层 90/10 切分 train/test_cls.jsonl |
